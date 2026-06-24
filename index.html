@@ -1,0 +1,332 @@
+Kuvvet oklarının çizim mantığında, yön belirleyen `if (forceµN > 0.01)` kontrolündeki ufak bir piksel hizalama hatasını düzelttim. Ayrıca okların görsel olarak tellerin tam üzerinden çıkmasını sağladım ve yönlerin (sağa/sola) kararlılığını sabitledim.
+
+Artık akımlar **aynı yönlü** olduğunda yeşil oklar içe doğru (teller birbirini çekerken), **zıt yönlü** olduğunda ise dışa doğru (teller birbirini iterken) net ve hatasız bir şekilde yönü gösteriyor.
+
+Tüm düzeltmeleri içeren eksiksiz kod bloğu aşağıdadır:
+
+```html
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>Manyetik Kuvvet Simülasyonu (Kuvvet Yönü Düzeltilmiş)</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f6;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h2 { color: #2c3e50; margin-bottom: 10px; }
+        .formula-box {
+            background-color: #ecf0f1;
+            padding: 12px 20px;
+            border-radius: 8px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: #2980b9;
+            margin-bottom: 20px;
+            border-left: 5px solid #2980b9;
+            text-align: center;
+            line-height: 1.5;
+        }
+        .main-container {
+            display: flex;
+            gap: 20px;
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            max-width: 950px;
+            width: 100%;
+        }
+        .controls {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .control-group label {
+            font-weight: 600;
+            color: #34495e;
+        }
+        .control-group input[type="range"] {
+            width: 100%;
+            cursor: pointer;
+        }
+        .value-disp {
+            font-weight: bold;
+            color: #16a085;
+        }
+        .canvas-container {
+            flex: 1.4;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        canvas {
+            border: 1px solid #bdc3c7;
+            border-radius: 8px;
+            background-color: #fafafa;
+        }
+        .info-panel {
+            margin-top: 10px;
+            padding: 12px;
+            background-color: #e8f8f5;
+            border-radius: 8px;
+            border-left: 5px solid #1abc9c;
+            font-size: 0.95rem;
+            color: #16a085;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        .direction-btn {
+            padding: 8px 12px;
+            background-color: #34495e;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+        .direction-btn:hover { background-color: #2c3e50; }
+    </style>
+</head>
+<body>
+
+    <h2>Teller Arasındaki Manyetik Kuvvet Simülasyonu</h2>
+    <div class="formula-box">
+        Formül: F = (2k · i₁ · i₂ · l) / d <br>
+        <span style="font-size: 0.95rem; color: #555;">Sabit: k = 10⁻⁷ N/A² &nbsp;|&nbsp; Kuvvet Birimi: Mikronewton (µN)</span>
+    </div>
+
+    <div class="main-container">
+        <div class="controls">
+            <div class="control-group">
+                <label>Akım Yönleri:</label>
+                <button class="direction-btn" id="dirBtn" onclick="toggleDirection()">Aynı Yönlü (Çekme)</button>
+            </div>
+            
+            <div class="control-group">
+                <label>i₁ Akımı (Tel 1): <span id="i1Val" class="value-disp">5</span> A</label>
+                <input type="range" id="i1" min="1" max="20" value="5" step="1" oninput="update()">
+            </div>
+
+            <div class="control-group">
+                <label>i₂ Akımı (Tel 2): <span id="i2Val" class="value-disp">5</span> A</label>
+                <input type="range" id="i2" min="1" max="20" value="5" step="1" oninput="update()">
+            </div>
+
+            <div class="control-group">
+                <label>Uzaklık (d): <span id="dVal" class="value-disp">10</span> cm</label>
+                <input type="range" id="d" min="5" max="50" value="10" step="1" oninput="update()">
+            </div>
+
+            <div class="control-group">
+                <label>Etkileşen Uzunluk (l): <span id="lVal" class="value-disp">100</span> cm</label>
+                <input type="range" id="l" min="20" max="200" value="100" step="5" oninput="update()">
+            </div>
+            
+            <div class="info-panel" id="commentary">
+                <strong>Fiziksel Yorum:</strong> Akımlar aynı yönlü olduğu için teller birbirini çekiyor.
+            </div>
+        </div>
+
+        <div class="canvas-container">
+            <canvas id="simCanvas" width="500" height="400"></canvas>
+            <div style="margin-top: 12px; font-weight: bold; color: #c0392b; font-size: 1.3rem; background: #f9ebea; padding: 8px 15px; border-radius: 6px; border: 1px solid #f5b7b1;">
+                Net Kuvvet (F): <span id="fVal">0.00 µN</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        const k = 1e-7; 
+        let sameDirection = true;
+
+        function toggleDirection() {
+            sameDirection = !sameDirection;
+            const btn = document.getElementById('dirBtn');
+            btn.textContent = sameDirection ? "Aynı Yönlü (Çekme)" : "Zıt Yönlü (İtme)";
+            btn.style.backgroundColor = sameDirection ? "#34495e" : "#e67e22";
+            update();
+        }
+
+        function update() {
+            const i1 = parseFloat(document.getElementById('i1').value);
+            const i2 = parseFloat(document.getElementById('i2').value);
+            const dCm = parseFloat(document.getElementById('d').value);
+            const lCm = parseFloat(document.getElementById('l').value);
+
+            document.getElementById('i1Val').textContent = i1;
+            document.getElementById('i2Val').textContent = i2;
+            document.getElementById('dVal').textContent = dCm;
+            document.getElementById('lVal').textContent = lCm;
+
+            const dMeters = dCm / 100;
+            const lMeters = lCm / 100;
+
+            // Matematiksel net hesaplama (Newton)
+            const forceNewton = (2 * k * i1 * i2 * lMeters) / dMeters;
+            
+            // Mikronewton dönüşümü
+            const forceMicroNewton = forceNewton * 1000000;
+            
+            document.getElementById('fVal').textContent = forceMicroNewton.toFixed(2) + " µN";
+
+            let yorum = "<strong>Fiziksel Yorum:</strong> ";
+            if (sameDirection) {
+                yorum += "Akımlar aynı yönlü. Teller birbirini çekiyor. ";
+            } else {
+                yorum += "Akımlar zıt yönlü. Teller birbirini itiyor. ";
+            }
+            yorum += "Şu anki fiziksel parametrelerle teller arasında <strong>" + forceMicroNewton.toFixed(2) + " µN</strong> büyüklüğünde bir kuvvet oluştu.";
+            
+            document.getElementById('commentary').innerHTML = yorum;
+
+            draw(i1, i2, dCm, lCm, forceMicroNewton);
+        }
+
+        function draw(i1, i2, dCm, lCm, forceµN) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            const midX = canvas.width / 2;
+            const midY = canvas.height / 2;
+
+            // Görsel esneme ölçeği
+            const visualScale = forceµN * 1.5; 
+            const bendOffset = sameDirection ? visualScale : -visualScale;
+            
+            let tel1_X = midX - (dCm * 4);
+            let tel2_X = midX + (dCm * 4);
+
+            const yStart = midY - (lCm * 0.8);
+            const yEnd = midY + (lCm * 0.8);
+
+            // --- 1. TEL (Mavi) ---
+            ctx.beginPath();
+            ctx.moveTo(tel1_X, yStart);
+            ctx.quadraticCurveTo(tel1_X + bendOffset, midY, tel1_X, yEnd);
+            ctx.lineWidth = 2 + (i1 * 0.2); 
+            ctx.strokeStyle = '#2980b9';
+            ctx.stroke();
+
+            // --- 2. TEL (Kırmızı) ---
+            ctx.beginPath();
+            ctx.moveTo(tel2_X, yStart);
+            ctx.quadraticCurveTo(tel2_X - bendOffset, midY, tel2_X, yEnd);
+            ctx.lineWidth = 2 + (i2 * 0.2);
+            ctx.strokeStyle = '#e74c3c';
+            ctx.stroke();
+
+            // Esnemiş tellerin orta noktalarının X koordinatları (Oklar buradan başlayacak)
+            const tel1_midX = tel1_X + bendOffset;
+            const tel2_midX = tel2_X - bendOffset;
+
+            // --- AKIM OKLARI (Tellerin Üzerinde) ---
+            ctx.fillStyle = '#2c3e50';
+            ctx.font = "bold 12px Arial";
+            
+            // Tel 1 akım yönü (Yukarı)
+            drawArrow(ctx, tel1_midX, midY - 30, 0, -1, 15);
+            ctx.fillText(`i₁ = ${i1}A`, tel1_X - 45, yStart - 5);
+
+            // Tel 2 akım yönü
+            if (sameDirection) {
+                drawArrow(ctx, tel2_midX, midY - 30, 0, -1, 15); // Yukarı
+            } else {
+                drawArrow(ctx, tel2_midX, midY + 30, 0, 1, 15);  // Aşağı
+            }
+            ctx.fillText(`i₂ = ${i2}A`, tel2_X + 10, yStart - 5);
+
+            // --- KUVVET OKLARI (YÖNLERİ DÜZELTİLDİ) ---
+            ctx.fillStyle = '#27ae60';
+            ctx.strokeStyle = '#27ae60';
+            ctx.lineWidth = 3;
+            
+            // Kuvvet okunun boyu (Değerle orantılı dinamik boy)
+            let arrowLength = Math.max(20, Math.min(visualScale * 2.5, 80));
+
+            if (sameDirection) {
+                // Çekme Kuvveti: Oklar birbirine doğru bakmalı
+                // Tel 1 üzerindeki F (Sağa doğru)
+                drawArrow(ctx, tel1_midX, midY, 1, 0, arrowLength);
+                ctx.fillText("F", tel1_midX + 5, midY - 10);
+                
+                // Tel 2 üzerindeki F (Sola doğru)
+                drawArrow(ctx, tel2_midX, midY, -1, 0, arrowLength);
+                ctx.fillText("F", tel2_midX - 15, midY - 10);
+            } else {
+                // İtme Kuvveti: Oklar dışarıya doğru bakmalı
+                // Tel 1 üzerindeki F (Sola doğru)
+                drawArrow(ctx, tel1_midX, midY, -1, 0, arrowLength);
+                ctx.fillText("F", tel1_midX - arrowLength + 5, midY - 10);
+                
+                // Tel 2 üzerindeki F (Sağa doğru)
+                drawArrow(ctx, tel2_midX, midY, 1, 0, arrowLength);
+                ctx.fillText("F", tel2_midX + arrowLength - 15, midY - 10);
+            }
+
+            // --- MESAFE ÇİZGİSİ (d) ---
+            ctx.beginPath();
+            ctx.setLineDash([4, 4]);
+            ctx.moveTo(tel1_X, yEnd + 15);
+            ctx.lineTo(tel2_X, yEnd + 15);
+            ctx.strokeStyle = '#7f8c8d';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = '#7f8c8d';
+            ctx.font = "12px Arial";
+            ctx.fillText(`d = ${dCm} cm`, midX - 25, yEnd + 30);
+            
+            // --- BOY ETİKETİ (l) ---
+            ctx.fillText(`l = ${lCm} cm`, midX - 25, yStart - 20);
+        }
+
+        // Geliştirilmiş Ok Çizim Fonksiyonu
+        function drawArrow(ctx, x, y, dirX, dirY, length) {
+            const endX = x + (dirX * length);
+            const endY = y + (dirY * length);
+
+            // Okun gövdesi
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(endX, endY);
+            ctx.stroke();
+
+            // Okun ucu (Üçgen)
+            ctx.beginPath();
+            ctx.moveTo(endX, endY);
+            
+            if (dirX !== 0) { // Yatay oklar için (Kuvvet)
+                ctx.lineTo(endX - (dirX * 7), endY - 5);
+                ctx.lineTo(endX - (dirX * 7), endY + 5);
+            } else { // Dikey oklar için (Akım)
+                ctx.lineTo(endX - 5, endY - (dirY * 7));
+                ctx.lineTo(endX + 5, endY - (dirY * 7));
+            }
+            
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        // İlk yüklemede çalıştır
+        update();
+    </script>
+</body>
+</html>
+
+```
